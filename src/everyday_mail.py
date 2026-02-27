@@ -22,6 +22,9 @@ if __name__ == "__main__":
     # Send email
     date = datetime.now().strftime("%d-%m-%Y")
     subject = f"Lichess update {date}"
-    text = f"{progress_string}\n\n{yesterday_string}"
+    body_parts = [progress_string, yesterday_string]
+    if recent_games_string:
+        body_parts.append(f"Openings to study (5+ games, imperfect):\n{recent_games_string}")
+    text = "\n\n".join(body_parts)
     send_simple_message(mail_api_url, key, sender, to, subject, text)
     print("Email succesful")
