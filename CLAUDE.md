@@ -37,7 +37,7 @@ The main script and only entry point. Run this file to execute the full pipeline
 3. Build three text sections: rating progress, yesterday's games, opening performance history.
 4. Send a text email via the Mailgun API.
 
-**Note:** `recent_games_string` (from `grades_history`) is computed but **not currently included** in the email body (line 25 only uses `progress_string` and `yesterday_string`). This appears to be intentional after the commit "remove recent games update".
+The opening history section (`grades_history`) is only appended to the email when it is non-empty (i.e., when at least one opening has been played 5+ times with an imperfect grade).
 
 ### `src/functions.py`
 All business logic lives here. Functions (in dependency order):
@@ -45,14 +45,13 @@ All business logic lives here. Functions (in dependency order):
 | Function | Purpose |
 |---|---|
 | `send_simple_message(mail_api_url, key, sender, to, subject, text)` | Sends a plain-text email via Mailgun HTTP API |
-| `am_winner(game, username)` | Returns `True` if the user won the given game |
+| `am_winner(game, username)` | Returns `True` if the user won; `False` for losses **and draws** |
 | `am_white(game, username)` | Returns `True` if the user played white |
-| `game_move_list(game)` | Splits the PGN move string into paired half-move lists |
 | `progress_message(user)` | Formats current blitz rating and recent progress delta |
-| `yesterday_message(games, username)` | Summarizes games played yesterday with opening names and mistake locations |
+| `yesterday_message(games, username)` | Summarizes games played yesterday with win/draw/loss counts, opening names, and mistake locations |
 | `opening_mistake(game, username)` | Scans the first 16 half-moves for a "Mistake" or "Blunder" engine judgment; returns `(bool, move_number)` |
 | `opening_grades(games, username)` | Iterates games and assigns a numeric grade per game (mistake move number, or 10 if clean) |
-| `grades_history(games, username, min_played)` | Builds a pandas DataFrame and returns a string table of underperforming openings with sufficient repetition |
+| `grades_history(games, username, min_played)` | Builds a pandas DataFrame and returns a string table of underperforming openings with sufficient repetition; returns `""` if none qualify |
 
 ### `src/credentials.py` (not in git)
 Must be created manually before running the script. Expected exports:
@@ -168,3 +167,4 @@ The project was developed rapidly in November 2022 and last updated December 202
 - `2022-11-05`: Refactored functions into `functions.py`, added requirements and screenshot
 - `2022-11-13`: Added `grades_history` function, exploratory data analysis (kept out of git), removed recent games from email body
 - `2022-12-04`: Updated README
+- `2026-02-27`: Refactored draw handling in `am_winner`/`yesterday_message`; removed dead `game_move_list` function; re-added opening history section to email body; guarded empty `grades_history` output

@@ -33,14 +33,12 @@ def am_winner(game:dict, username:str) -> bool:
         username (str): Username on Lichess.
 
     Returns:
-        bool: Whether the user won or not.
+        bool: Whether the user won. Returns False for draws.
     """
-    if "winner" in game.keys():
-        winner = game['winner']
-        if game['players'][winner]['user']['name'] == username:
-            return True
-        else:
-            return False
+    if "winner" not in game.keys():
+        return False  # draw
+    winner = game['winner']
+    return game['players'][winner]['user']['name'] == username
 
 
 def am_white(game:dict, username:str) -> bool:
@@ -58,21 +56,6 @@ def am_white(game:dict, username:str) -> bool:
     else:
         return False
 
-
-def game_move_list(game:dict) -> list:
-    """Creates a list of game moves.
-
-    Args:
-        game (dict): The game that was played.
-
-    Returns:
-        list: List of played moves.
-    """
-    move_list = game['moves'].split(' ')
-    moves = []
-    for i in range(math.ceil((len(move_list) / 2))):
-        moves.append(move_list[2*i:2*i+2])
-    return moves
 
 
 def progress_message(user:dict) -> str:
@@ -94,6 +77,7 @@ def yesterday_message(games:Generator[dict, None, None], username:str) -> str:
 
     Args:
         games (Generator): Object from Lichess API.
+        username (str): Username on Lichess.
 
     Returns:
         str: The message about the games played yesterday.
@@ -101,34 +85,44 @@ def yesterday_message(games:Generator[dict, None, None], username:str) -> str:
     yesterday = datetime.now() - timedelta(days=1)
     yesterday_dmj = (yesterday.day, yesterday.month, yesterday.year)
 
-    outcomes_yesterday = []
+    wins, draws, losses = 0, 0, 0
     openings = []
     for game in games:
-        result_str = ''
         time = game["createdAt"]
-        time = datetime.fromtimestamp(time/1000)
-        if (time.day, time.month, time.year) == yesterday_dmj:
-            if am_winner(game, username):
-                outcomes_yesterday.append(1)
-                result_str = '(W), '
-            if not am_winner(game, username):
-                outcomes_yesterday.append(0)
-                result_str = '(L), '
-            if 'opening' in game.keys():
-                made_mistake, move_nr = opening_mistake(game, username)
-                if made_mistake:
-                    analysis_string = f"opening mistake in move {move_nr}"
-                else:
-                    analysis_string = f"no opening mistake"
-                openings.append(f"{game['opening']['name']}{result_str}{analysis_string}")
+        time = datetime.fromtimestamp(time / 1000)
+        if (time.day, time.month, time.year) != yesterday_dmj:
+            continue
 
-    yesterday_played_string = f"Played {len(outcomes_yesterday)} games yesterday, won {outcomes_yesterday.count(1)}, lost {outcomes_yesterday.count(0)}."
+        is_draw = "winner" not in game.keys()
+        won = am_winner(game, username)
+
+        if won:
+            wins += 1
+            result_str = '(W), '
+        elif is_draw:
+            draws += 1
+            result_str = '(D), '
+        else:
+            losses += 1
+            result_str = '(L), '
+
+        if 'opening' in game.keys():
+            made_mistake, move_nr = opening_mistake(game, username)
+            if made_mistake:
+                analysis_string = f"opening mistake in move {move_nr}"
+            else:
+                analysis_string = f"no opening mistake"
+            openings.append(f"{game['opening']['name']}{result_str}{analysis_string}")
+
+    total = wins + draws + losses
+    draw_part = f", drew {draws}" if draws else ""
+    yesterday_played_string = f"Played {total} games yesterday, won {wins}{draw_part}, lost {losses}."
     nl = '\n'
     nlk = ',\n\n'
     mistakes = [opening for opening in openings if "move" in opening]
-    no_mistakes = [opening for opening in openings if not "move" in opening]
-    mistakes.sort(key=lambda test_string : list(map(int, re.findall(r'\d+', test_string)))[0])
-    openings = mistakes + no_mistakes  # sort openings
+    no_mistakes = [opening for opening in openings if "move" not in opening]
+    mistakes.sort(key=lambda s: list(map(int, re.findall(r'\d+', s)))[0])
+    openings = mistakes + no_mistakes  # sort by earliest mistake first
     openings_string = f"Openings played:{nl}{nlk.join(openings)}"
     return f"{yesterday_played_string}\n\n{openings_string}"
 
@@ -205,4 +199,6 @@ def grades_history(games:Generator[dict, None, None], username:str, min_played:i
     dff = dff.rename(columns={"Opening":"Count"})
     dff.index.name = "Opening"
     dff = dff[(dff["Count"] >= min_played) & (dff["Grade"] < 10)]
+    if dff.empty:
+        return ""
     return dff.to_string()
